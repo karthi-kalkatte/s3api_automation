@@ -1,8 +1,10 @@
 """S3 API test suite."""
 import os
 import tempfile
+from botocore.exceptions import ClientError
 from config import S3Config
 from s3_operations import S3Operations
+from api_sdk_coverage_audit import PROVIDER_SKIP_OPERATIONS
 
 class S3TestSuite:
     """Test cases for S3 API operations."""
@@ -13,6 +15,7 @@ class S3TestSuite:
         self.test_results = []
         self.test_bucket = f"test-bucket-{os.urandom(4).hex()}"
         self.test_bucket_lock = f"test-bucket-lock-{os.urandom(4).hex()}"
+        self.object_lock_bucket_created = False
         self.test_object_key = "test-object.txt"
         self.test_object_key2 = "test-object-copy.txt"
         self.test_object_lock_key = "test-object-lock-retention.txt"
@@ -140,6 +143,310 @@ class S3TestSuite:
         result = self.s3_ops.get_object_tagging(self.test_bucket, self.test_object_key)
         self._log_result('get_object_tagging', result)
         return result['status'] == 'success'
+
+    def test_copy_object_if_modified_since(self):
+        """Test: Copy object with CopySourceIfModifiedSince condition"""
+        print("\n[TEST] Copying object with CopySourceIfModifiedSince...")
+        import datetime
+        import time
+        
+        try:
+            # First, upload a source object
+            self.s3_ops.put_object(self.test_bucket, self.test_object_key, self.test_file_path)
+            
+            # Get the object's last modified time
+            meta = self.s3_ops.s3_client.head_object(Bucket=self.test_bucket, Key=self.test_object_key)
+            last_modified = meta['LastModified']
+            
+            # Wait a moment to ensure time difference
+            time.sleep(2)
+            
+            # Create a modified timestamp (1 second before the object was last modified)
+            modified_since = last_modified - datetime.timedelta(seconds=1)
+            
+            # Try to copy object with CopySourceIfModifiedSince (should succeed since object was modified after the timestamp)
+            dest_key = f"{self.test_object_key}-copy-modified-since"
+            result = self.s3_ops.copy_object_with_time_conditions(
+                self.test_bucket, 
+                self.test_object_key, 
+                self.test_bucket,
+                dest_key,
+                if_modified_since=modified_since
+            )
+            
+            self._log_result('copy_object_if_modified_since', result)
+            return result['status'] == 'success'
+            
+        except Exception as e:
+            result = {'status': 'error', 'message': f'Test error: {str(e)}'}
+            self._log_result('copy_object_if_modified_since', result)
+            return False
+
+    def test_copy_object_if_unmodified_since(self):
+        """Test: Copy object with CopySourceIfUnmodifiedSince condition"""
+        print("\n[TEST] Copying object with CopySourceIfUnmodifiedSince...")
+        import datetime
+        import time
+        
+        try:
+            # First, upload a source object
+            self.s3_ops.put_object(self.test_bucket, self.test_object_key, self.test_file_path)
+            
+            # Get the object's last modified time
+            meta = self.s3_ops.s3_client.head_object(Bucket=self.test_bucket, Key=self.test_object_key)
+            last_modified = meta['LastModified']
+            
+            # Wait a moment to ensure time difference
+            time.sleep(2)
+            
+            # Create an unmodified timestamp (1 second after the object was last modified)
+            unmodified_since = last_modified + datetime.timedelta(seconds=1)
+            
+            # Try to copy object with CopySourceIfUnmodifiedSince (should succeed since object wasn't modified since the timestamp)
+            dest_key = f"{self.test_object_key}-copy-unmodified-since"
+            result = self.s3_ops.copy_object_with_time_conditions(
+                self.test_bucket, 
+                self.test_object_key, 
+                self.test_bucket,
+                dest_key,
+                if_unmodified_since=unmodified_since
+            )
+            
+            self._log_result('copy_object_if_unmodified_since', result)
+            return result['status'] == 'success'
+            
+        except Exception as e:
+            result = {'status': 'error', 'message': f'Test error: {str(e)}'}
+            self._log_result('copy_object_if_unmodified_since', result)
+            return False
+
+    def test_get_object_if_modified_since(self):
+        """Test: Get object with If-Modified-Since condition"""
+        print("\n[TEST] Getting object with If-Modified-Since...")
+        import datetime
+        import time
+        
+        try:
+            # First, upload an object
+            self.s3_ops.put_object(self.test_bucket, self.test_object_key, self.test_file_path)
+            
+            # Get the object's last modified time
+            meta = self.s3_ops.s3_client.head_object(Bucket=self.test_bucket, Key=self.test_object_key)
+            last_modified = meta['LastModified']
+            
+            # Create a modified timestamp (1 second before the object was last modified)
+            modified_since = last_modified - datetime.timedelta(seconds=1)
+            
+            # Try to get object with If-Modified-Since (should succeed since object was modified after the timestamp)
+            result = self.s3_ops.get_object_with_time_conditions(
+                self.test_bucket, 
+                self.test_object_key, 
+                if_modified_since=modified_since
+            )
+            
+            self._log_result('get_object_if_modified_since', result)
+            return result['status'] == 'success'
+            
+        except Exception as e:
+            result = {'status': 'error', 'message': f'Test error: {str(e)}'}
+            self._log_result('get_object_if_modified_since', result)
+            return False
+
+    def test_get_object_if_unmodified_since(self):
+        """Test: Get object with If-Unmodified-Since condition"""
+        print("\n[TEST] Getting object with If-Unmodified-Since...")
+        import datetime
+        import time
+        
+        try:
+            # First, upload an object
+            self.s3_ops.put_object(self.test_bucket, self.test_object_key, self.test_file_path)
+            
+            # Get the object's last modified time
+            meta = self.s3_ops.s3_client.head_object(Bucket=self.test_bucket, Key=self.test_object_key)
+            last_modified = meta['LastModified']
+            
+            # Create an unmodified timestamp (1 second after the object was last modified)
+            unmodified_since = last_modified + datetime.timedelta(seconds=1)
+            
+            # Try to get object with If-Unmodified-Since (should succeed since object wasn't modified since the timestamp)
+            result = self.s3_ops.get_object_with_time_conditions(
+                self.test_bucket, 
+                self.test_object_key, 
+                if_unmodified_since=unmodified_since
+            )
+            
+            self._log_result('get_object_if_unmodified_since', result)
+            return result['status'] == 'success'
+            
+        except Exception as e:
+            result = {'status': 'error', 'message': f'Test error: {str(e)}'}
+            self._log_result('get_object_if_unmodified_since', result)
+            return False
+
+    def test_copy_object_if_modified_since_failure(self):
+        """Test: Copy object with CopySourceIfModifiedSince condition (failure case)"""
+        print("\n[TEST] Copying object with CopySourceIfModifiedSince (expecting failure)...")
+        import datetime
+        import time
+        
+        try:
+            # First, upload a source object
+            self.s3_ops.put_object(self.test_bucket, self.test_object_key, self.test_file_path)
+            
+            # Get the object's last modified time
+            meta = self.s3_ops.s3_client.head_object(Bucket=self.test_bucket, Key=self.test_object_key)
+            last_modified = meta['LastModified']
+            
+            # Wait a moment to ensure time difference
+            time.sleep(2)
+            
+            # Create a modified timestamp (1 second AFTER the object was last modified)
+            # This should cause the condition to fail since object was NOT modified after this future timestamp
+            modified_since = last_modified + datetime.timedelta(seconds=1)
+            
+            # Try to copy object with CopySourceIfModifiedSince (should fail with precondition)
+            dest_key = f"{self.test_object_key}-copy-modified-since-fail"
+            result = self.s3_ops.copy_object_with_time_conditions(
+                self.test_bucket, 
+                self.test_object_key, 
+                self.test_bucket,
+                dest_key,
+                if_modified_since=modified_since
+            )
+            
+            # Expect precondition_failed status (this is success for this failure test)
+            if result['status'] == 'precondition_failed':
+                result['status'] = 'success'
+                result['message'] = f"Expected precondition failure occurred: {result['message']}"
+            
+            self._log_result('copy_object_if_modified_since_failure', result)
+            return result['status'] == 'success'
+            
+        except Exception as e:
+            result = {'status': 'error', 'message': f'Test error: {str(e)}'}
+            self._log_result('copy_object_if_modified_since_failure', result)
+            return False
+
+    def test_copy_object_if_unmodified_since_failure(self):
+        """Test: Copy object with CopySourceIfUnmodifiedSince condition (failure case)"""
+        print("\n[TEST] Copying object with CopySourceIfUnmodifiedSince (expecting failure)...")
+        import datetime
+        import time
+        
+        try:
+            # First, upload a source object
+            self.s3_ops.put_object(self.test_bucket, self.test_object_key, self.test_file_path)
+            
+            # Get the object's last modified time
+            meta = self.s3_ops.s3_client.head_object(Bucket=self.test_bucket, Key=self.test_object_key)
+            last_modified = meta['LastModified']
+            
+            # Wait a moment to ensure time difference
+            time.sleep(2)
+            
+            # Create an unmodified timestamp (1 second BEFORE the object was last modified)
+            # This should cause the condition to fail since object WAS modified since this past timestamp
+            unmodified_since = last_modified - datetime.timedelta(seconds=1)
+            
+            # Try to copy object with CopySourceIfUnmodifiedSince (should fail with precondition)
+            dest_key = f"{self.test_object_key}-copy-unmodified-since-fail"
+            result = self.s3_ops.copy_object_with_time_conditions(
+                self.test_bucket, 
+                self.test_object_key, 
+                self.test_bucket,
+                dest_key,
+                if_unmodified_since=unmodified_since
+            )
+            
+            # Expect precondition_failed status (this is success for this failure test)
+            if result['status'] == 'precondition_failed':
+                result['status'] = 'success'
+                result['message'] = f"Expected precondition failure occurred: {result['message']}"
+            
+            self._log_result('copy_object_if_unmodified_since_failure', result)
+            return result['status'] == 'success'
+            
+        except Exception as e:
+            result = {'status': 'error', 'message': f'Test error: {str(e)}'}
+            self._log_result('copy_object_if_unmodified_since_failure', result)
+            return False
+
+    def test_get_object_if_modified_since_failure(self):
+        """Test: Get object with If-Modified-Since condition (failure case)"""
+        print("\n[TEST] Getting object with If-Modified-Since (expecting failure)...")
+        import datetime
+        import time
+        
+        try:
+            # First, upload an object
+            self.s3_ops.put_object(self.test_bucket, self.test_object_key, self.test_file_path)
+            
+            # Get the object's last modified time
+            meta = self.s3_ops.s3_client.head_object(Bucket=self.test_bucket, Key=self.test_object_key)
+            last_modified = meta['LastModified']
+            
+            # Create a modified timestamp (1 second AFTER the object was last modified)
+            # This should cause 304 Not Modified since object was NOT modified after this future timestamp
+            modified_since = last_modified + datetime.timedelta(seconds=1)
+            
+            # Try to get object with If-Modified-Since (should return 304 Not Modified)
+            result = self.s3_ops.get_object_with_time_conditions(
+                self.test_bucket, 
+                self.test_object_key, 
+                if_modified_since=modified_since
+            )
+            
+            # Expect not_modified status (this is success for this failure test)
+            if result['status'] == 'not_modified':
+                result['status'] = 'success'
+                result['message'] = f"Expected 304 Not Modified occurred: {result['message']}"
+            
+            self._log_result('get_object_if_modified_since_failure', result)
+            return result['status'] == 'success'
+            
+        except Exception as e:
+            result = {'status': 'error', 'message': f'Test error: {str(e)}'}
+            self._log_result('get_object_if_modified_since_failure', result)
+            return False
+
+    def test_get_object_if_unmodified_since_failure(self):
+        """Test: Get object with If-Unmodified-Since condition (failure case)"""
+        print("\n[TEST] Getting object with If-Unmodified-Since (expecting failure)...")
+        import datetime
+        import time
+        
+        try:
+            # First, upload an object
+            self.s3_ops.put_object(self.test_bucket, self.test_object_key, self.test_file_path)
+            
+            # Get the object's last modified time
+            meta = self.s3_ops.s3_client.head_object(Bucket=self.test_bucket, Key=self.test_object_key)
+            last_modified = meta['LastModified']
+            
+            # Create an unmodified timestamp (1 second BEFORE the object was last modified)
+            # This should cause precondition failure since object WAS modified since this past timestamp
+            unmodified_since = last_modified - datetime.timedelta(seconds=1)
+            
+            # Try to get object with If-Unmodified-Since (should fail with precondition)
+            result = self.s3_ops.get_object_with_time_conditions(
+                self.test_bucket, 
+                self.test_object_key, 
+                if_unmodified_since=unmodified_since
+            )
+            
+            # Expect precondition_failed status (this is success for this failure test)
+            if result['status'] == 'precondition_failed':
+                result['status'] = 'success'  
+                result['message'] = f"Expected precondition failure occurred: {result['message']}"
+            
+            self._log_result('get_object_if_unmodified_since_failure', result)
+            return result['status'] == 'success'
+            
+        except Exception as e:
+            result = {'status': 'error', 'message': f'Test error: {str(e)}'}
+            self._log_result('get_object_if_unmodified_since_failure', result)
+            return False
     
     def setup(self):
         """Setup test environment."""
@@ -232,6 +539,135 @@ class S3TestSuite:
         result = self.s3_ops.delete_bucket(self.test_bucket)
         self._log_result('delete_bucket', result)
         return result['status'] == 'success'
+
+    def test_delete_bucket_with_objects(self):
+        """Test non-empty bucket deletion without changing the shared test bucket."""
+        print("\n[TEST] Deleting a bucket that contains an object...")
+        bucket = f"test-bucket-delete-check-{os.urandom(6).hex()}"
+        object_key = f"{self.test_object_key}-bucket-delete-check"
+        result = {'status': 'error', 'message': 'Test did not complete'}
+        bucket_created = False
+        try:
+            create_result = self.s3_ops.create_bucket(bucket)
+            if create_result['status'] != 'success':
+                result = create_result
+            else:
+                bucket_created = True
+                self.s3_ops.s3_client.put_object(
+                    Bucket=bucket, Key=object_key, Body=b'bucket deletion test'
+                )
+            try:
+                if bucket_created:
+                    self.s3_ops.s3_client.delete_bucket(Bucket=bucket)
+                    bucket_created = False
+                    result = {
+                        'status': 'error',
+                        'message': 'Bucket deletion unexpectedly succeeded while it contained an object',
+                    }
+            except ClientError as e:
+                code = e.response.get('Error', {}).get('Code')
+                status_code = e.response.get('ResponseMetadata', {}).get('HTTPStatusCode')
+                if code == 'BucketNotEmpty' or status_code == 409:
+                    self.s3_ops.s3_client.head_object(Bucket=bucket, Key=object_key)
+                    result = {
+                        'status': 'success',
+                        'message': f'Non-empty bucket deletion rejected with {code or status_code}; object remains',
+                    }
+                else:
+                    result = {
+                        'status': 'error',
+                        'message': f'Expected BucketNotEmpty/409, received {code} / HTTP {status_code}',
+                    }
+        except Exception as e:
+            result = {'status': 'error', 'message': f'Test error: {str(e)}'}
+        finally:
+            if bucket_created:
+                cleanup_errors = []
+                try:
+                    self.s3_ops.s3_client.delete_object(Bucket=bucket, Key=object_key)
+                except Exception as e:
+                    cleanup_errors.append(f'object cleanup failed: {e}')
+                try:
+                    delete_result = self.s3_ops.delete_bucket(bucket)
+                    if delete_result['status'] != 'success':
+                        cleanup_errors.append(delete_result.get('message', 'bucket cleanup failed'))
+                except Exception as e:
+                    cleanup_errors.append(f'bucket cleanup failed: {e}')
+                if cleanup_errors:
+                    result['status'] = 'error'
+                    result['message'] = (
+                        f"{result.get('message', 'Test completed')}; isolated test bucket "
+                        f"{bucket} cleanup failed: {'; '.join(cleanup_errors)}"
+                    )
+
+        self._log_result('delete_bucket_with_objects', result)
+        return result['status'] == 'success'
+
+    def test_delete_object_lock_bucket_with_objects(self):
+        """Test non-empty Object Lock bucket deletion in an isolated bucket."""
+        print("\n[TEST] Deleting an Object Lock bucket that contains an object...")
+        bucket = f"test-bucket-lock-delete-check-{os.urandom(6).hex()}"
+        object_key = f"{self.test_object_key}-object-lock-delete-check"
+        result = {'status': 'error', 'message': 'Test did not complete'}
+        bucket_created = False
+        try:
+            create_result = self.s3_ops.create_bucket_with_object_lock(bucket)
+            if create_result['status'] != 'success':
+                result = create_result
+            else:
+                bucket_created = True
+                self.s3_ops.s3_client.put_object(
+                    Bucket=bucket, Key=object_key, Body=b'object lock bucket deletion test'
+                )
+                try:
+                    self.s3_ops.s3_client.delete_bucket(Bucket=bucket)
+                    bucket_created = False
+                    result = {
+                        'status': 'error',
+                        'message': 'Object Lock bucket deletion unexpectedly succeeded while it contained an object',
+                    }
+                except ClientError as e:
+                    code = e.response.get('Error', {}).get('Code')
+                    status_code = e.response.get('ResponseMetadata', {}).get('HTTPStatusCode')
+                    if code == 'BucketNotEmpty' or status_code == 409:
+                        self.s3_ops.s3_client.head_object(
+                            Bucket=bucket, Key=object_key
+                        )
+                        result = {
+                            'status': 'success',
+                            'message': f'Non-empty Object Lock bucket deletion rejected with {code or status_code}; object remains',
+                        }
+                    else:
+                        result = {
+                            'status': 'error',
+                            'message': f'Expected BucketNotEmpty/409, received {code} / HTTP {status_code}',
+                        }
+        except Exception as e:
+            result = {'status': 'error', 'message': f'Test error: {str(e)}'}
+        finally:
+            if bucket_created:
+                cleanup_errors = []
+                clean, message = self._purge_bucket_versions(bucket, object_lock=True)
+                if not clean:
+                    cleanup_errors.append(message)
+                if clean:
+                    try:
+                        delete_result = self.s3_ops.delete_bucket(bucket)
+                        if delete_result['status'] != 'success':
+                            cleanup_errors.append(
+                                delete_result.get('message', 'bucket cleanup failed')
+                            )
+                    except Exception as e:
+                        cleanup_errors.append(f'bucket cleanup failed: {e}')
+                if cleanup_errors:
+                    result['status'] = 'error'
+                    result['message'] = (
+                        f"{result.get('message', 'Test completed')}; isolated Object Lock test "
+                        f"bucket {bucket} cleanup failed: {'; '.join(cleanup_errors)}"
+                    )
+
+        self._log_result('delete_object_lock_bucket_with_objects', result)
+        return result['status'] == 'success'
     
     def test_enable_bucket_versioning(self):
         """Test: Enable bucket versioning"""
@@ -272,6 +708,8 @@ class S3TestSuite:
     
     def test_put_bucket_acl(self):
         """Test: Put bucket ACL"""
+        if self._skip_provider_action('put_bucket_acl', 'PutBucketAcl'):
+            return True
         print("\n[TEST] Setting bucket ACL...")
         result = self.s3_ops.put_bucket_acl(self.test_bucket, 'private')
         self._log_result('put_bucket_acl', result)
@@ -279,6 +717,8 @@ class S3TestSuite:
     
     def test_get_bucket_acl(self):
         """Test: Get bucket ACL"""
+        if self._skip_provider_action('get_bucket_acl', 'GetBucketAcl'):
+            return True
         print("\n[TEST] Getting bucket ACL...")
         result = self.s3_ops.get_bucket_acl(self.test_bucket)
         self._log_result('get_bucket_acl', result)
@@ -393,6 +833,8 @@ class S3TestSuite:
     
     def test_put_object_acl(self):
         """Test: Put object ACL"""
+        if self._skip_provider_action('put_object_acl', 'PutObjectAcl'):
+            return True
         print("\n[TEST] Setting object ACL...")
         result = self.s3_ops.put_object_acl(self.test_bucket, self.test_object_key, 'private')
         self._log_result('put_object_acl', result)
@@ -400,6 +842,8 @@ class S3TestSuite:
     
     def test_get_object_acl(self):
         """Test: Get object ACL"""
+        if self._skip_provider_action('get_object_acl', 'GetObjectAcl'):
+            return True
         print("\n[TEST] Getting object ACL...")
         result = self.s3_ops.get_object_acl(self.test_bucket, self.test_object_key)
         self._log_result('get_object_acl', result)
@@ -1470,7 +1914,17 @@ class S3TestSuite:
         """Test: Create bucket with Object Lock"""
         print("\n[TEST] Creating bucket with Object Lock...")
         result = self.s3_ops.create_bucket_with_object_lock(self.test_bucket_lock)
+        self.object_lock_bucket_created = result['status'] == 'success'
         self._log_result('create_bucket_with_object_lock', result)
+        return result['status'] == 'success'
+
+    def test_put_object_lock_bucket_encryption(self):
+        """Enable default SSE-S3 for the basic Object Lock scenarios."""
+        print("\n[TEST] Enabling AES256 on the Object Lock bucket...")
+        result = self.s3_ops.put_bucket_encryption(
+            self.test_bucket_lock, sse_algorithm='AES256'
+        )
+        self._log_result('put_object_lock_bucket_encryption', result)
         return result['status'] == 'success'
     
     def test_get_object_lock_configuration(self):
@@ -1726,14 +2180,119 @@ class S3TestSuite:
         result = self.s3_ops.delete_bucket_lifecycle_configuration(self.test_bucket)
         self._log_result('delete_bucket_lifecycle_configuration', result)
         return result['status'] == 'success'
+
+    def _purge_bucket_versions(self, bucket_name: str, object_lock: bool = False):
+        """Remove incomplete uploads and every object version from a test bucket."""
+        client = self.s3_ops.s3_client
+        try:
+            upload_pages = client.get_paginator('list_multipart_uploads').paginate(
+                Bucket=bucket_name
+            )
+            for page in upload_pages:
+                for upload in page.get('Uploads', []):
+                    client.abort_multipart_upload(
+                        Bucket=bucket_name,
+                        Key=upload['Key'],
+                        UploadId=upload['UploadId'],
+                    )
+
+            while True:
+                versions = client.list_object_versions(Bucket=bucket_name, MaxKeys=1000)
+                entries = [
+                    {'Key': item['Key'], 'VersionId': item['VersionId']}
+                    for item in versions.get('Versions', []) + versions.get('DeleteMarkers', [])
+                ]
+                if not entries:
+                    return True, 'No object versions or delete markers remain'
+
+                if object_lock:
+                    for item in entries:
+                        try:
+                            legal_hold = client.get_object_legal_hold(
+                                Bucket=bucket_name,
+                                Key=item['Key'],
+                                VersionId=item['VersionId'],
+                            ).get('LegalHold', {}).get('Status')
+                            if legal_hold == 'ON':
+                                client.put_object_legal_hold(
+                                    Bucket=bucket_name,
+                                    Key=item['Key'],
+                                    VersionId=item['VersionId'],
+                                    LegalHold={'Status': 'OFF'},
+                                )
+                        except Exception:
+                            pass
+                        client.delete_object(
+                            Bucket=bucket_name,
+                            Key=item['Key'],
+                            VersionId=item['VersionId'],
+                            BypassGovernanceRetention=True,
+                        )
+                else:
+                    response = client.delete_objects(
+                        Bucket=bucket_name,
+                        Delete={'Objects': entries, 'Quiet': True},
+                    )
+                    errors = response.get('Errors', [])
+                    if errors:
+                        return False, f'Failed to delete {len(errors)} object version(s): {errors}'
+        except Exception as e:
+            return False, f'{type(e).__name__}: {e}'
+
+    def test_cleanup_test_buckets(self):
+        """Clean versioned test data and the Object Lock bucket before deletion."""
+        print("\n[TEST] Removing test object versions and incomplete uploads...")
+        regular_ok, regular_message = self._purge_bucket_versions(self.test_bucket)
+        result = {'status': 'success' if regular_ok else 'error', 'message': regular_message}
+
+        if self.object_lock_bucket_created:
+            lock_ok, lock_message = self._purge_bucket_versions(
+                self.test_bucket_lock, object_lock=True
+            )
+            if lock_ok:
+                try:
+                    self.s3_ops.s3_client.delete_bucket_encryption(
+                        Bucket=self.test_bucket_lock
+                    )
+                except ClientError as exc:
+                    code = exc.response.get('Error', {}).get('Code')
+                    if code not in (
+                        'ServerSideEncryptionConfigurationNotFoundError',
+                        'NoSuchBucket',
+                    ):
+                        lock_ok = False
+                        lock_message = f'Object Lock encryption cleanup failed: {exc}'
+            if lock_ok:
+                delete_result = self.s3_ops.delete_bucket(self.test_bucket_lock)
+                lock_ok = delete_result['status'] == 'success'
+                if not lock_ok:
+                    lock_message = delete_result.get('message', 'Object Lock bucket deletion failed')
+            if lock_ok:
+                self.object_lock_bucket_created = False
+            else:
+                result['status'] = 'error'
+                result['message'] += f'; Object Lock bucket cleanup failed: {lock_message}'
+
+        self._log_result('cleanup_test_buckets', result)
+        return result['status'] == 'success'
     
     def _log_result(self, test_name: str, result: dict):
         """Log test result."""
         status = result.get('status', 'unknown')
         message = result.get('message', str(result))
-        status_symbol = '✓' if status == 'success' else '✗'
+        status_symbol = {'success': '✓', 'skip': '↷'}.get(status, '✗')
         print(f"{status_symbol} {test_name}: {message}")
         self.test_results.append({'test': test_name, 'status': status, 'result': result})
+
+    def _skip_provider_action(self, test_name: str, operation: str) -> bool:
+        """Record and skip an action excluded for the configured provider run."""
+        if operation not in PROVIDER_SKIP_OPERATIONS:
+            return False
+        self._log_result(test_name, {
+            'status': 'skip',
+            'message': f'{operation} is excluded by the configured provider skip list',
+        })
+        return True
     
     def run_all_tests(self):
         """Run all test cases."""
@@ -1746,6 +2305,8 @@ class S3TestSuite:
         try:
             # Basic Operations
             self.test_create_bucket()
+            self.test_delete_bucket_with_objects()
+            self.test_delete_object_lock_bucket_with_objects()
             self.test_head_bucket()
             self.test_get_bucket_location()
             
@@ -1773,6 +2334,10 @@ class S3TestSuite:
             self.test_put_bucket_policy()
             self.test_get_bucket_policy()
             self.test_delete_bucket_policy()
+
+            # Run object and conditional requests against a default-encrypted
+            # bucket, including the HTTP and presigned conditional cases.
+            self.test_put_bucket_encryption()
             
             # Object Operations
             self.test_put_object()
@@ -1792,6 +2357,18 @@ class S3TestSuite:
             self.test_put_object_if_match()
             self.test_put_object_if_match_fails()
             self.test_put_object_if_not_match()
+            
+            # Time-based Conditional Operations
+            self.test_copy_object_if_modified_since()
+            self.test_copy_object_if_unmodified_since()
+            self.test_get_object_if_modified_since()
+            self.test_get_object_if_unmodified_since()
+            
+            # Time-based Conditional Operations (Failure Cases)
+            self.test_copy_object_if_modified_since_failure()
+            self.test_copy_object_if_unmodified_since_failure()
+            self.test_get_object_if_modified_since_failure()
+            self.test_get_object_if_unmodified_since_failure()
             
             # Copy and Multipart
             self.test_copy_object()
@@ -1828,7 +2405,6 @@ class S3TestSuite:
             self.test_put_get_50mb_multipart_immediate()
             
             # SSE (Server-Side Encryption) Operations
-            self.test_put_bucket_encryption()
             self.test_get_bucket_encryption()
             self.test_put_object_with_sse()
             self.test_get_object_with_sse()
@@ -1855,6 +2431,7 @@ class S3TestSuite:
             
             # Object Lock Operations (requires separate bucket)
             self.test_create_bucket_with_object_lock()
+            self.test_put_object_lock_bucket_encryption()
             self.test_get_object_lock_configuration()
             # Upload object BEFORE setting retention policies
             self.test_put_object_retention()  # This uploads object first, then sets retention
@@ -1870,11 +2447,16 @@ class S3TestSuite:
             self.test_delete_object_tagging()
             self.test_delete_objects()
             self.test_suspend_bucket_versioning()
+            self.test_cleanup_test_buckets()
             self.test_delete_bucket()
         finally:
             self.teardown()
         
         self._print_summary()
+        return all(
+            result['status'] in ('success', 'skip')
+            for result in self.test_results
+        )
     
     def run_specific_test(self, test_name: str):
         """Run a specific test case."""
@@ -1882,6 +2464,8 @@ class S3TestSuite:
             # Bucket Level
             'create_bucket': self.test_create_bucket,
             'delete_bucket': self.test_delete_bucket,
+            'delete_bucket_with_objects': self.test_delete_bucket_with_objects,
+            'delete_object_lock_bucket_with_objects': self.test_delete_object_lock_bucket_with_objects,
             'head_bucket': self.test_head_bucket,
             'get_bucket_location': self.test_get_bucket_location,
             'put_bucket_acl': self.test_put_bucket_acl,
@@ -1932,6 +2516,16 @@ class S3TestSuite:
             'put_object_if_match': self.test_put_object_if_match,
             'put_object_if_match_fails': self.test_put_object_if_match_fails,
             'put_object_if_not_match': self.test_put_object_if_not_match,
+            # Time-based conditional operations
+            'copy_object_if_modified_since': self.test_copy_object_if_modified_since,
+            'copy_object_if_unmodified_since': self.test_copy_object_if_unmodified_since,
+            'get_object_if_modified_since': self.test_get_object_if_modified_since,
+            'get_object_if_unmodified_since': self.test_get_object_if_unmodified_since,
+            # Time-based conditional operations (failure cases)
+            'copy_object_if_modified_since_failure': self.test_copy_object_if_modified_since_failure,
+            'copy_object_if_unmodified_since_failure': self.test_copy_object_if_unmodified_since_failure,
+            'get_object_if_modified_since_failure': self.test_get_object_if_modified_since_failure,
+            'get_object_if_unmodified_since_failure': self.test_get_object_if_unmodified_since_failure,
             # Large File Operations
             'put_object_5mb': self.test_put_object_5mb,
             'get_object_5mb': self.test_get_object_5mb,
@@ -1965,6 +2559,7 @@ class S3TestSuite:
             # New MD5/ETag verification tests
             'single_part_put_verify_md5_etag': self.test_single_part_put_verify_md5_etag,
             'multipart_put_verify_md5_etag': self.test_multipart_put_verify_md5_etag,
+            'multipart_100mb_checksum': self.test_multipart_100mb_checksum,
             'single_part_put_sse_verify_md5_etag': self.test_single_part_put_sse_verify_md5_etag,
             'test_single_part_put_sse_verify_md5_etag': self.test_single_part_put_sse_verify_md5_etag,
             'multipart_put_sse_verify_md5_etag': self.test_multipart_put_sse_verify_md5_etag,
@@ -1995,6 +2590,18 @@ class S3TestSuite:
                            'put_object_if_match', 'put_object_if_match_fails', 'put_object_if_not_match']:
                     print(f"  - {key}")
             return
+
+        provider_skipped_tests = {
+            'put_bucket_acl': 'PutBucketAcl',
+            'get_bucket_acl': 'GetBucketAcl',
+            'put_object_acl': 'PutObjectAcl',
+            'get_object_acl': 'GetObjectAcl',
+        }
+        skipped_operation = provider_skipped_tests.get(test_name)
+        if skipped_operation in PROVIDER_SKIP_OPERATIONS:
+            self._skip_provider_action(test_name, skipped_operation)
+            self._print_summary()
+            return
         
         print("=" * 60)
         print(f"Running S3 API Test - {test_name.upper()}")
@@ -2004,7 +2611,11 @@ class S3TestSuite:
         
         try:
             # Pre-setup based on test requirements
-            if test_name not in ['create_bucket']:
+            isolated_tests = {
+                'delete_bucket_with_objects',
+                'delete_object_lock_bucket_with_objects',
+            }
+            if test_name != 'create_bucket' and test_name not in isolated_tests:
                 self.test_create_bucket()
             
             if test_name in ['put_object', 'head_object', 'get_object', 'copy_object', 'delete_object',
@@ -2021,20 +2632,9 @@ class S3TestSuite:
             test_methods[test_name]()
             
             # Cleanup
-            if test_name != 'delete_bucket':
-                # Try to cleanup objects if they might exist
-                try:
-                    if test_name in ['put_object', 'copy_object']:
-                        self.test_delete_objects()
-                    elif test_name in ['head_object', 'get_object', 'list_objects', 'put_object_if_match', 'put_object_if_match_fails', 'put_object_if_not_match']:
-                        self.test_delete_object()
-                except:
-                    pass
-                
-                try:
-                    self.test_delete_bucket()
-                except:
-                    pass
+            if test_name != 'delete_bucket' and test_name not in isolated_tests:
+                self.test_cleanup_test_buckets()
+                self.test_delete_bucket()
         finally:
             self.teardown()
         
@@ -2048,11 +2648,13 @@ class S3TestSuite:
         
         passed = sum(1 for r in self.test_results if r['status'] == 'success')
         failed = sum(1 for r in self.test_results if r['status'] == 'error')
+        skipped = sum(1 for r in self.test_results if r['status'] == 'skip')
         total = len(self.test_results)
         
         print(f"Total Tests: {total}")
         print(f"Passed: {passed}")
         print(f"Failed: {failed}")
+        print(f"Skipped: {skipped}")
         
         if failed > 0:
             print("\nFailed Tests:")
@@ -2140,6 +2742,139 @@ class S3TestSuite:
             result = {'status': 'error', 'message': f'Multipart MD5/ETag validation failed: {str(e)}'}
             self._log_result('multipart_put_verify_md5_etag', result)
             return False
+
+    def test_multipart_100mb_checksum(self):
+        """Test a 100MB multipart upload and download with end-to-end checksums."""
+        import hashlib
+        import os
+        import tempfile
+
+        test_name = 'multipart_100mb_checksum'
+        object_key = 'multipart-checksum-100mb.bin'
+        total_size = 100 * 1024 * 1024
+        source_path = tempfile.NamedTemporaryFile(delete=False, suffix='.bin').name
+        download_path = tempfile.NamedTemporaryFile(delete=False, suffix='.bin').name
+        upload_id = None
+        upload_completed = False
+
+        print("\n[TEST] 100MB multipart upload/download checksum verification...")
+
+        try:
+            source_sha256 = hashlib.sha256()
+            source_md5 = hashlib.md5()
+            with open(source_path, 'wb') as source_file:
+                for chunk_number in range(100):
+                    chunk = bytes([chunk_number % 251]) * (1024 * 1024)
+                    source_file.write(chunk)
+                    source_sha256.update(chunk)
+                    source_md5.update(chunk)
+            source_checksum = source_sha256.hexdigest()
+            source_md5_hex = source_md5.hexdigest()
+            print(f"  Source: {total_size:,} bytes, MD5={source_md5_hex}, SHA256={source_checksum}")
+
+            create_response = self.s3_ops.s3_client.create_multipart_upload(
+                Bucket=self.test_bucket,
+                Key=object_key
+            )
+            upload_id = create_response['UploadId']
+
+            with open(source_path, 'rb') as source_file:
+                part_response = self.s3_ops.s3_client.upload_part(
+                    Bucket=self.test_bucket,
+                    Key=object_key,
+                    PartNumber=1,
+                    UploadId=upload_id,
+                    Body=source_file
+                )
+            part_etag = part_response['ETag'].strip('"')
+            parts = [{'PartNumber': 1, 'ETag': part_response['ETag']}]
+            print(f"  Part 01: {total_size:,} bytes, MD5={source_md5_hex}, ETag={part_etag}")
+
+            expected_etag = f"{hashlib.md5(source_md5.digest()).hexdigest()}-1"
+            complete_response = self.s3_ops.s3_client.complete_multipart_upload(
+                Bucket=self.test_bucket,
+                Key=object_key,
+                UploadId=upload_id,
+                MultipartUpload={'Parts': parts}
+            )
+            upload_completed = True
+            completed_etag = complete_response.get('ETag', '').strip('"')
+
+            head_response = self.s3_ops.s3_client.head_object(
+                Bucket=self.test_bucket,
+                Key=object_key
+            )
+            remote_etag = head_response.get('ETag', '').strip('"')
+            remote_size = head_response['ContentLength']
+            print(f"  Expected multipart ETag: {expected_etag}")
+            print(f"  Complete response ETag:  {completed_etag}")
+            print(f"  HEAD object ETag:        {remote_etag}")
+
+            get_response = self.s3_ops.s3_client.get_object(
+                Bucket=self.test_bucket,
+                Key=object_key
+            )
+            downloaded_sha256 = hashlib.sha256()
+            downloaded_size = 0
+            response_body = get_response['Body']
+            try:
+                with open(download_path, 'wb') as download_file:
+                    for chunk in response_body.iter_chunks(chunk_size=1024 * 1024):
+                        if chunk:
+                            download_file.write(chunk)
+                            downloaded_sha256.update(chunk)
+                            downloaded_size += len(chunk)
+            finally:
+                response_body.close()
+
+            downloaded_checksum = downloaded_sha256.hexdigest()
+            print(f"  Download: {downloaded_size:,} bytes, SHA256={downloaded_checksum}")
+
+            checks = {
+                'source_size': os.path.getsize(source_path) == total_size,
+                'part_count': len(parts) == 1,
+                'part_etag': part_etag == source_md5_hex,
+                'complete_etag': completed_etag == expected_etag,
+                'head_etag': remote_etag == expected_etag,
+                'remote_size': remote_size == total_size,
+                'download_size': downloaded_size == total_size,
+                'download_sha256': downloaded_checksum == source_checksum
+            }
+            failed_checks = [name for name, passed in checks.items() if not passed]
+            result = {
+                'status': 'success' if not failed_checks else 'error',
+                'message': '100MB single-part multipart checksums match end to end' if not failed_checks else f"Checksum verification failed: {', '.join(failed_checks)}",
+                'source_md5': source_md5_hex,
+                'source_sha256': source_checksum,
+                'download_sha256': downloaded_checksum,
+                'expected_multipart_etag': expected_etag,
+                'completed_etag': completed_etag,
+                'remote_etag': remote_etag,
+                'parts_count': len(parts),
+                'failed_checks': failed_checks
+            }
+        except Exception as error:
+            result = {'status': 'error', 'message': f'100MB multipart checksum test failed: {error}'}
+        finally:
+            if upload_id and not upload_completed:
+                try:
+                    self.s3_ops.s3_client.abort_multipart_upload(
+                        Bucket=self.test_bucket,
+                        Key=object_key,
+                        UploadId=upload_id
+                    )
+                except Exception:
+                    pass
+            try:
+                self.s3_ops.s3_client.delete_object(Bucket=self.test_bucket, Key=object_key)
+            except Exception:
+                pass
+            for file_path in [source_path, download_path]:
+                if os.path.exists(file_path):
+                    os.remove(file_path)
+
+        self._log_result(test_name, result)
+        return result['status'] == 'success'
 
     def test_single_part_put_sse_verify_md5_etag(self):
         """Test: Single part PUT with SSE, verifying MD5 and ETag."""

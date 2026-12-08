@@ -36,6 +36,93 @@ class S3Operations:
         except Exception as e:
             return {'status': 'error', 'message': f'Unexpected error: {str(e)}'}
     
+    def copy_object_with_time_conditions(self, src_bucket: str, src_key: str, dest_bucket: str, dest_key: str, if_modified_since=None, if_unmodified_since=None) -> dict:
+        """Copy object with CopySourceIfModifiedSince or CopySourceIfUnmodifiedSince conditions."""
+        try:
+            copy_source = {'Bucket': src_bucket, 'Key': src_key}
+            kwargs = {
+                'CopySource': copy_source,
+                'Bucket': dest_bucket,
+                'Key': dest_key
+            }
+            
+            # Add conditional headers if provided
+            if if_modified_since:
+                kwargs['CopySourceIfModifiedSince'] = if_modified_since
+            if if_unmodified_since:
+                kwargs['CopySourceIfUnmodifiedSince'] = if_unmodified_since
+            
+            response = self.s3_client.copy_object(**kwargs)
+            return {
+                'status': 'success',
+                'message': f'Object copied from {src_bucket}/{src_key} to {dest_bucket}/{dest_key} with time conditions',
+                'etag': response.get('CopyObjectResult', {}).get('ETag', '').strip('"'),
+                'last_modified': response.get('CopyObjectResult', {}).get('LastModified')
+            }
+        except ClientError as e:
+            error_code = e.response['Error']['Code']
+            if error_code == 'PreconditionFailed':
+                return {
+                    'status': 'precondition_failed',
+                    'message': f'Precondition failed: {e.response["Error"]["Message"]}',
+                    'error_code': '412'
+                }
+            elif error_code == 'NotModified':
+                return {
+                    'status': 'not_modified', 
+                    'message': f'Not modified: {e.response["Error"]["Message"]}',
+                    'error_code': '304'
+                }
+            return {'status': 'error', 'message': str(e)}
+        except Exception as e:
+            return {'status': 'error', 'message': f'Unexpected error: {str(e)}'}
+
+    def get_object_with_time_conditions(self, bucket_name: str, object_key: str, if_modified_since=None, if_unmodified_since=None, file_path: str = None) -> dict:
+        """Get object with If-Modified-Since or If-Unmodified-Since conditions."""
+        try:
+            kwargs = {
+                'Bucket': bucket_name,
+                'Key': object_key
+            }
+            
+            # Add conditional headers if provided
+            if if_modified_since:
+                kwargs['IfModifiedSince'] = if_modified_since
+            if if_unmodified_since:
+                kwargs['IfUnmodifiedSince'] = if_unmodified_since
+            
+            response = self.s3_client.get_object(**kwargs)
+            
+            # Save to file if file_path is provided
+            if file_path:
+                with open(file_path, 'wb') as f:
+                    f.write(response['Body'].read())
+            
+            return {
+                'status': 'success',
+                'message': f'Object {object_key} retrieved successfully with time conditions',
+                'etag': response.get('ETag', '').strip('"'),
+                'last_modified': response.get('LastModified').isoformat() if response.get('LastModified') else None,
+                'content_length': response.get('ContentLength', 0)
+            }
+        except ClientError as e:
+            error_code = e.response['Error']['Code']
+            if error_code == 'PreconditionFailed':
+                return {
+                    'status': 'precondition_failed',
+                    'message': f'Precondition failed: {e.response["Error"]["Message"]}',
+                    'error_code': '412'
+                }
+            elif error_code == 'NotModified' or e.response['ResponseMetadata'].get('HTTPStatusCode') == 304:
+                return {
+                    'status': 'not_modified',
+                    'message': f'Not modified (304): Object has not been modified since specified time',
+                    'error_code': '304'
+                }
+            return {'status': 'error', 'message': str(e)}
+        except Exception as e:
+            return {'status': 'error', 'message': f'Unexpected error: {str(e)}'}
+    
     def __init__(self, config: S3Config):
         self.config = config
         self.s3_client = boto3.client(
@@ -345,18 +432,17 @@ class S3Operations:
         """Set bucket policy."""
         try:
             if policy is None:
-                # Default policy allowing all actions on bucket
+                # Keep the default test policy restrictive. The old wildcard
+                # Allow granted every S3 action to every principal and could
+                # expose a test bucket if cleanup failed.
                 policy = {
                     "Version": "2012-10-17",
                     "Statement": [
                         {
-                            "Effect": "Allow",
+                            "Effect": "Deny",
                             "Principal": "*",
-                            "Action": "s3:*",
-                            "Resource": [
-                                f"arn:aws:s3:::{bucket_name}",
-                                f"arn:aws:s3:::{bucket_name}/*"
-                            ]
+                            "Action": "s3:DeleteObject",
+                            "Resource": f"arn:aws:s3:::{bucket_name}/__s3_automation_policy_marker__"
                         }
                     ]
                 }

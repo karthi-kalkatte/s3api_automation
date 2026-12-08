@@ -1,5 +1,6 @@
 # Credentials and secrets
 credentials.json
+sts_restart_state.json
 *.env
 .env
 
