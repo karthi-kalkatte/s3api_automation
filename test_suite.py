@@ -774,6 +774,8 @@ class S3TestSuite:
     
     def test_put_public_access_block(self):
         """Test: Put public access block"""
+        if self._skip_provider_action('put_public_access_block', 'PutPublicAccessBlock'):
+            return True
         print("\n[TEST] Blocking public access...")
         result = self.s3_ops.put_public_access_block(self.test_bucket, block_all=True)
         self._log_result('put_public_access_block', result)
@@ -781,6 +783,8 @@ class S3TestSuite:
     
     def test_get_public_access_block(self):
         """Test: Get public access block configuration..."""
+        if self._skip_provider_action('get_public_access_block', 'GetPublicAccessBlock'):
+            return True
         print("\n[TEST] Getting public access block configuration...")
         result = self.s3_ops.get_public_access_block(self.test_bucket)
         self._log_result('get_public_access_block', result)
@@ -2596,6 +2600,8 @@ class S3TestSuite:
             'get_bucket_acl': 'GetBucketAcl',
             'put_object_acl': 'PutObjectAcl',
             'get_object_acl': 'GetObjectAcl',
+            'put_public_access_block': 'PutPublicAccessBlock',
+            'get_public_access_block': 'GetPublicAccessBlock',
         }
         skipped_operation = provider_skipped_tests.get(test_name)
         if skipped_operation in PROVIDER_SKIP_OPERATIONS:

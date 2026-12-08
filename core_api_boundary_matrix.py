@@ -247,7 +247,7 @@ class CoreApiBoundaryMatrix:
             ('CORS', None, lambda: self.client.delete_bucket_cors(Bucket=self.bucket)),
             ('lifecycle', None, lambda: self.client.delete_bucket_lifecycle(Bucket=self.bucket)),
             ('encryption', None, lambda: self.client.delete_bucket_encryption(Bucket=self.bucket)),
-            ('public access block', None, lambda: self.client.delete_public_access_block(Bucket=self.bucket)),
+            ('public access block', 'DeletePublicAccessBlock', lambda: self.client.delete_public_access_block(Bucket=self.bucket)),
             ('bucket tagging', None, lambda: self.client.delete_bucket_tagging(Bucket=self.bucket)),
             ('website configuration', None, lambda: self.client.delete_bucket_website(Bucket=self.bucket)),
             ('notification configuration', None, lambda: self.client.put_bucket_notification_configuration(
@@ -630,16 +630,19 @@ class CoreApiBoundaryMatrix:
                 'BlockPublicPolicy': True,
                 'RestrictPublicBuckets': True,
             }
-            self._record(
+            self._record_provider_aware(
                 'PutPublicAccessBlock/GetPublicAccessBlock: all protections on',
+                {'PutPublicAccessBlock', 'GetPublicAccessBlock'},
                 lambda: self._pab_round_trip(pab),
             )
-            self._record(
+            self._record_provider_aware(
                 'DeletePublicAccessBlock: configuration removed',
+                {'DeletePublicAccessBlock'},
                 lambda: self.client.delete_public_access_block(Bucket=self.bucket),
             )
-            self._record(
+            self._record_provider_aware(
                 'GetPublicAccessBlock: deleted configuration is absent',
+                {'GetPublicAccessBlock'},
                 lambda: self.client.get_public_access_block(Bucket=self.bucket),
                 expect_error=True,
             )

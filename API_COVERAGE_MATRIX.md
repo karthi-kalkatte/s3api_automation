@@ -1,7 +1,7 @@
 # S3 API coverage map
 
 This inventory uses every generic S3 operation in Botocore 1.44.19 as its
-baseline. `S3Config` still selects IDrive e2 by default. Fourteen actions are
+baseline. `S3Config` still selects IDrive e2 by default. Seventeen actions are
 configured as provider skips for this run; the audit reports them explicitly
 without treating them as missing coverage. Run `python api_sdk_coverage_audit.py` to compare source calls with the
 installed model. The audit verifies that each in-scope action appears in test
@@ -9,11 +9,11 @@ source; it does not claim that each call has every positive, negative, and
 boundary case yet. Install `requirements.txt` before running it; the audit
 requires this minimum version because it adds the generic `GetPart` operation.
 
-The audited model has 119 SDK operations: 83 generic S3 operations are in
-scope, 22 AWS-specific operations are excluded, and 14 provider skips are
-configured. The provider skips cover bucket/object ACL, transfer acceleration,
-Analytics, and Metrics configuration actions. They remain visible in reports
-as skipped. The AWS-only exclusions are listed in `api_sdk_coverage_audit.py`:
+The audited model has 119 SDK operations: 80 generic S3 operations are in
+scope, 22 AWS-specific operations are excluded, and 17 provider skips are
+configured. The provider skips cover bucket/object ACL, Public Access Block,
+transfer acceleration, Analytics, and Metrics configuration actions. They
+remain visible in reports as skipped. The AWS-only exclusions are listed in `api_sdk_coverage_audit.py`:
 S3 Metadata and annotation APIs, S3 Express directory bucket APIs, bucket
 ABAC and default storage-class APIs, KMS object encryption updates, and Object
 Lambda response handling. These depend on AWS
@@ -34,7 +34,7 @@ are explicitly configured for this run. See the [IDrive e2 S3-Compatible API ref
 | --- | --- | --- |
 | Bucket lifecycle | CreateBucket, DeleteBucket, HeadBucket, GetBucketLocation, ListBuckets | `test_suite.py`; `core_api_boundary_matrix.py` checks 63-character creation, invalid lengths, duplicate/missing buckets, list visibility, and `MaxBuckets` values 0, 1, 10,000, and 10,001. |
 | Bucket versioning | GetBucketVersioning, PutBucketVersioning, ListObjectVersions | `test_suite.py`; boundary matrix checks Disabled/Enabled/Suspended transitions and malformed state. |
-| Bucket access control | Put/GetBucketAcl, Put/Get/DeletePublicAccessBlock, Put/Get/DeleteBucketPolicy | Bucket/object ACL actions are skipped by the configured provider skip list. Public-access-block and policy checks remain active in `test_suite.py` and the boundary matrix. |
+| Bucket access control | Put/GetBucketAcl, Put/Get/DeletePublicAccessBlock, Put/Get/DeleteBucketPolicy | Bucket/object ACL and Public Access Block actions are skipped by the configured provider skip list. Bucket policy checks remain active in `test_suite.py` and the boundary matrix. |
 | Bucket tagging | Put/Get/DeleteBucketTagging | `test_suite.py`; boundary matrix checks 50 tags, 51 tags, 128/129-character keys, 256/257-character values, and state after rejected input. |
 | Bucket CORS | Put/Get/DeleteBucketCors | `test_suite.py`; boundary matrix checks 100 rules, 101 rules, invalid method, and removal. |
 | Bucket encryption and lifecycle | Put/Get/DeleteBucketEncryption, legacy Get/PutBucketLifecycle, Get/PutBucketLifecycleConfiguration, DeleteBucketLifecycle | `test_suite.py` and the core matrix enable default AES256 before object cases, check inherited encryption, and cover invalid algorithms/removal. Lifecycle boundaries include 1,000/1,001 rules and invalid zero-day expiration. |
@@ -51,14 +51,14 @@ are explicitly configured for this run. See the [IDrive e2 S3-Compatible API ref
 ## In-scope SDK action checklist
 
 The names below are the exact 97 generic operations in the selected
-Botocore S3 model: 83 in scope and 14 configured provider skips.
+Botocore S3 model: 80 in scope and 17 configured provider skips.
 `api_sdk_coverage_audit.py` checks the in-scope actions for direct API calls
 and reports skipped actions separately.
 
 ### Bucket operations
 
 - Core: `CreateBucket`, `DeleteBucket`, `HeadBucket`, `GetBucketLocation`, `ListBuckets`
-- ACL and public access: `GetBucketAcl`, `PutBucketAcl` (provider skips); `GetPublicAccessBlock`, `PutPublicAccessBlock`, `DeletePublicAccessBlock`
+- ACL and public access: `GetBucketAcl`, `PutBucketAcl`, `GetPublicAccessBlock`, `PutPublicAccessBlock`, `DeletePublicAccessBlock` (provider skips)
 - Tagging and CORS: `GetBucketTagging`, `PutBucketTagging`, `DeleteBucketTagging`, `GetBucketCors`, `PutBucketCors`, `DeleteBucketCors`
 - Versioning and ownership: `GetBucketVersioning`, `PutBucketVersioning`, `GetBucketOwnershipControls`, `PutBucketOwnershipControls`, `DeleteBucketOwnershipControls`
 - Acceleration and requester payment: `GetBucketAccelerateConfiguration`, `PutBucketAccelerateConfiguration` (provider skips); `GetBucketRequestPayment`, `PutBucketRequestPayment`
@@ -132,7 +132,7 @@ python api_sdk_coverage_audit.py
 `python main.py --all` writes a self-contained HTML report to
 `reports/s3_api_test_report.html`; pass `--report PATH` to choose another file.
 The deep Object Lock matrix needs an explicitly selected encrypted bucket and
-can leave protected COMPLIANCE versions until expiry. The SDK audit's provider skip set is intentionally empty;
-add the provider's unsupported actions there when that list is supplied. A
-source call is only an inventory check. The scenario matrix still needs deeper
+can leave protected COMPLIANCE versions until expiry. The SDK audit reports
+configured provider skips separately from in-scope actions. A source call is
+only an inventory check. The scenario matrix still needs deeper
 positive, negative, and field-boundary assertions for some operations.

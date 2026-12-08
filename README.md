@@ -5,7 +5,7 @@ A comprehensive automation test suite for S3 API operations covering both bucket
 ## Features
 
 - Run all tests at once or individual tests
-- **97 generic S3 SDK actions** tracked: 83 in scope and 14 configured provider skips for ACL, transfer acceleration, Analytics, and Metrics
+- **97 generic S3 SDK actions** tracked: 80 in scope and 17 configured provider skips for ACL/public-access controls, transfer acceleration, Analytics, and Metrics
 - Real-time test execution status
 - Detailed error reporting and summary
 
@@ -14,7 +14,7 @@ A comprehensive automation test suite for S3 API operations covering both bucket
 | Operation | Tests |
 |-----------|-------|
 | **Basic** | CreateBucket, DeleteBucket, HeadBucket, GetBucketLocation |
-| **Access Control** | PutBucketAcl, GetBucketAcl, PutPublicAccessBlock, GetPublicAccessBlock |
+| **Access Control** | PutBucketAcl, GetBucketAcl, PutPublicAccessBlock, GetPublicAccessBlock (provider skips) |
 | **Tagging** | PutBucketTagging, GetBucketTagging, DeleteBucketTagging |
 | **CORS** | PutBucketCors, GetBucketCors, DeleteBucketCors |
 | **Versioning** | EnableBucketVersioning, GetBucketVersioning, SuspendBucketVersioning |
@@ -187,10 +187,10 @@ that have no call in test source; this audit is static and does not contact S3.
 The runtime matrix checks modeled parameter boundaries, sends an invalid
 request field through every in-scope SDK method to verify client-side
 rejection, then runs service-level cases.
-The configured provider skip list excludes bucket/object ACL, transfer
-acceleration, Analytics, and Metrics configuration actions. These appear as
-skipped cases in runtime reports; the SDK audit keeps them visible as provider
-skips.
+The configured provider skip list excludes bucket/object ACL, public-access
+block, transfer acceleration, Analytics, and Metrics configuration actions.
+These appear as skipped cases in runtime reports; the SDK audit keeps them
+visible as provider skips.
 The three-character minimum bucket name is not created because bucket names
 use a shared global namespace. The 5 GB single-PUT and 48.8 TiB multipart
 object-size ceilings require impractical data transfers for this bounded
